@@ -55,7 +55,7 @@ object PlanEngine {
         val dayIndex = if (start == null) 0 else {
             ChronoUnit.DAYS.between(start, today).toInt().coerceAtLeast(0)
         }
-        val todayLimit = if (enabled && start != null) {
+        val todayLimit = if (enabled) {
             limitFor(today, goal, prefs.planBaselineMinutes, start)
         } else {
             prefs.dailyLimitMinutes
@@ -77,6 +77,9 @@ object PlanEngine {
      */
     fun enable(prefs: Prefs, usage: UsageStore, goalMinutes: Int): Boolean {
         if (recordedDays(usage) < MIN_DATA_DAYS) return false
+        if (!prefs.planEnabled) {
+            prefs.rememberPlanRestoreLimit(prefs.dailyLimitMinutes)
+        }
         val goal = goalMinutes.coerceIn(MIN_GOAL, MAX_GOAL)
         prefs.planGoalMinutes = goal
         prefs.planBaselineMinutes = baselineMinutes(usage)
@@ -97,6 +100,9 @@ object PlanEngine {
         val today = DayUtils.today()
         if (prefs.planLastAppliedDate == today.toString()) return prefs.dailyLimitMinutes
 
+        // Refresh the fit once per day. Zero-use days are ignored, so a week
+        // with one active day fits that day alone instead of being diluted.
+        prefs.planBaselineMinutes = baselineMinutes(usage)
         val value = limitFor(
             today,
             prefs.planGoalMinutes.coerceIn(MIN_GOAL, MAX_GOAL),
@@ -108,8 +114,11 @@ object PlanEngine {
         return value
     }
 
+    /** Explicitly closing the plan restores the limit set before it started. */
     fun disable(prefs: Prefs) {
+        val restore = prefs.planRestoreLimitMinutes
         prefs.clearPlan()
+        restore?.let { prefs.dailyLimitMinutes = it }
     }
 
     /**

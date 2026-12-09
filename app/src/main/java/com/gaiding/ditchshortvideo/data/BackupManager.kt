@@ -33,6 +33,7 @@ object BackupManager {
         val packageArray = org.json.JSONArray()
         prefs.monitoredPackages.forEach { packageArray.put(it) }
         settings.put("monitoredPackages", packageArray)
+        settings.put("xhsNotesEnabled", prefs.xhsNotesEnabled)
         settings.put("notificationsEnabled", prefs.notificationsEnabled)
         settings.put("reminderTitle", prefs.reminderTitle)
         settings.put("reminderBody", prefs.reminderBody)
@@ -40,6 +41,7 @@ object BackupManager {
         settings.put("planGoalMinutes", prefs.planGoalMinutes)
         settings.put("planStartDate", prefs.planStartDate ?: JSONObject.NULL)
         settings.put("planBaselineMinutes", prefs.planBaselineMinutes)
+        settings.put("planRestoreLimitMinutes", prefs.planRestoreLimitMinutes ?: JSONObject.NULL)
         root.put("settings", settings)
 
         val records = JSONObject()
@@ -81,6 +83,7 @@ object BackupManager {
         prefs.setMonitoredPackages(
             if (packages.isEmpty()) MonitoredApps.defaultPackages() else packages
         )
+        prefs.xhsNotesEnabled = settings.optBoolean("xhsNotesEnabled", true)
         prefs.notificationsEnabled = settings.optBoolean("notificationsEnabled", true)
 
         val title = settings.optString("reminderTitle", "")
@@ -121,6 +124,11 @@ object BackupManager {
             )
             prefs.planBaselineMinutes = settings.optInt("planBaselineMinutes", 1)
             prefs.planStartDate = planStart.toString()
+            if (!settings.isNull("planRestoreLimitMinutes")) {
+                prefs.rememberPlanRestoreLimit(
+                    settings.optInt("planRestoreLimitMinutes", prefs.dailyLimitMinutes)
+                )
+            }
             prefs.planEnabled = true
             prefs.planLastAppliedDate = null
             PlanEngine.applyToday(prefs, usage)

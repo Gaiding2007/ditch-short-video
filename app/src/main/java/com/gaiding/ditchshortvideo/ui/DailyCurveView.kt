@@ -145,6 +145,12 @@ class DailyCurveView @JvmOverloads constructor(
 
     fun submit(points: List<DailyPoint>) {
         this.points = points
+        columnWidth = when {
+            points.size <= 10 -> dp(44f)
+            points.size <= 35 -> dp(26f)
+            points.size <= 120 -> dp(14f)
+            else -> dp(9f)
+        }
         if (selectedIndex !in points.indices) selectedIndex = -1
         contentDescription = if (points.isEmpty()) {
             "每日时长曲线，暂无记录"
@@ -260,11 +266,17 @@ class DailyCurveView @JvmOverloads constructor(
 
     private fun drawPointLabels(canvas: Canvas, points: List<Point>) {
         if (points.isEmpty()) return
+        val stride = when {
+            this.points.size > 180 -> 15
+            this.points.size > 80 -> 7
+            this.points.size > 40 -> 3
+            else -> 1
+        }
         points.forEachIndexed { index, point ->
             val isImportant = index == 0 || index == points.lastIndex ||
                 points[index].index == selectedIndex ||
                 points[index].index == this.points.indexOfFirst { it.date == DayUtils.today() }
-            if (!isImportant && points.size > 40 && index % 2 != 0) return@forEachIndexed
+            if (!isImportant && stride > 1 && index % stride != 0) return@forEachIndexed
             val minutes = (point.value / 60f).roundToInt()
             if (minutes <= 0) return@forEachIndexed
             val text = minutes.toString()
@@ -360,7 +372,13 @@ class DailyCurveView @JvmOverloads constructor(
         val labels = mutableSetOf<Int>()
         labels.add(0)
         labels.add(points.lastIndex)
-        points.indices.filter { it % 5 == 0 }.forEach { labels.add(it) }
+        val stride = when {
+            points.size > 180 -> 30
+            points.size > 80 -> 14
+            points.size > 40 -> 7
+            else -> 5
+        }
+        points.indices.filter { it % stride == 0 }.forEach { labels.add(it) }
         val today = points.indexOfFirst { it.date == DayUtils.today() }
         if (today >= 0) labels.add(today)
         return labels.filter { it in points.indices }.sorted()

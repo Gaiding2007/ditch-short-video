@@ -267,7 +267,7 @@ class MainActivity : Activity() {
             Ui.sectionHeader(
                 this,
                 "监控哪些 App",
-                "只统计识别到的短视频页面，其他页面不计时"
+                "短视频页面单独计时；小红书图文帖子可单独开关"
             )
         )
         appsContainer = Ui.column(this)
@@ -304,9 +304,9 @@ class MainActivity : Activity() {
                 setOnCheckedChangeListener { button, checked ->
                     val next = prefs.monitoredPackages.toMutableSet()
                     if (checked) next.add(app.packageName) else next.remove(app.packageName)
-                    if (next.isEmpty()) {
+                    if (next.isEmpty() && !prefs.xhsNotesEnabled) {
                         button.isChecked = true
-                        Ui.toast(this@MainActivity, "至少保留一个 App，否则不会计时")
+                        Ui.toast(this@MainActivity, "至少保留一个计时项，否则不会计时")
                     } else {
                         prefs.setMonitoredPackages(next)
                     }
@@ -320,6 +320,48 @@ class MainActivity : Activity() {
             row.addView(toggle, switchParams)
             appsContainer.addView(row)
         }
+
+        cardAppsDivider(appsContainer)
+        val notesRow = Ui.row(this).apply {
+            setPadding(0, Ui.dp(this@MainActivity, 9), 0, Ui.dp(this@MainActivity, 9))
+        }
+        notesRow.addView(Ui.avatar(this, "文", 0xFFFF2442.toInt()))
+        val notesBox = Ui.column(this)
+        notesBox.addView(Ui.text(this, "小红书帖子", 15f, Ui.colorOf(this, R.color.ink), bold = true))
+        notesBox.addView(
+            Ui.text(this, "图文笔记 · 与视频分开计时", 11f, Ui.colorOf(this, R.color.ink_soft)),
+            topMargin(2)
+        )
+        val notesParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        notesParams.leftMargin = Ui.dp(this, 12)
+        notesRow.addView(notesBox, notesParams)
+        val notesToggle = Switch(this).apply {
+            isChecked = prefs.xhsNotesEnabled
+            contentDescription = "监控小红书图文帖子"
+            thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Ui.colorOf(this@MainActivity, R.color.accent), Ui.colorOf(this@MainActivity, R.color.white))
+            )
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Ui.colorOf(this@MainActivity, R.color.accent_soft), Ui.colorOf(this@MainActivity, R.color.divider))
+            )
+            setOnCheckedChangeListener { button, checked ->
+                if (!checked && prefs.monitoredPackages.isEmpty()) {
+                    button.isChecked = true
+                    Ui.toast(this@MainActivity, "至少保留一个计时项，否则不会计时")
+                } else {
+                    prefs.xhsNotesEnabled = checked
+                }
+            }
+        }
+        val notesSwitchParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        notesSwitchParams.leftMargin = Ui.dp(this, 8)
+        notesRow.addView(notesToggle, notesSwitchParams)
+        appsContainer.addView(notesRow)
         return card
     }
 

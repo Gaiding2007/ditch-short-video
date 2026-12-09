@@ -26,7 +26,19 @@ class Prefs(context: Context) {
     }
 
     fun isMonitored(packageName: String?): Boolean =
-        packageName != null && monitoredPackages.contains(packageName)
+        packageName != null && (
+            monitoredPackages.contains(packageName) ||
+                (packageName == MonitoredApps.XHS_PACKAGE && xhsNotesEnabled)
+            )
+
+    /**
+     * Xiaohongshu image/text posts are a separate timing option from the
+     * short-video feed. Both live in the same package, so they cannot share
+     * the package set.
+     */
+    var xhsNotesEnabled: Boolean
+        get() = sp.getBoolean(KEY_XHS_NOTES, true)
+        set(value) = sp.edit().putBoolean(KEY_XHS_NOTES, value).apply()
 
     var notificationsEnabled: Boolean
         get() = sp.getBoolean(KEY_NOTIFICATIONS, true)
@@ -89,6 +101,14 @@ class Prefs(context: Context) {
             editor.apply()
         }
 
+    /** The manual limit that was active just before the plan was enabled. */
+    val planRestoreLimitMinutes: Int?
+        get() = if (sp.contains(KEY_PLAN_RESTORE)) sp.getInt(KEY_PLAN_RESTORE, DEFAULT_LIMIT) else null
+
+    fun rememberPlanRestoreLimit(minutes: Int) {
+        sp.edit().putInt(KEY_PLAN_RESTORE, minutes.coerceIn(MIN_LIMIT, MAX_LIMIT)).apply()
+    }
+
     fun clearPlan() {
         sp.edit()
             .remove(KEY_PLAN_ENABLED)
@@ -96,6 +116,7 @@ class Prefs(context: Context) {
             .remove(KEY_PLAN_START)
             .remove(KEY_PLAN_BASELINE)
             .remove(KEY_PLAN_LAST_APPLIED)
+            .remove(KEY_PLAN_RESTORE)
             .apply()
     }
 
@@ -140,5 +161,7 @@ class Prefs(context: Context) {
         private const val KEY_PLAN_START = "plan_start_date"
         private const val KEY_PLAN_BASELINE = "plan_baseline_minutes"
         private const val KEY_PLAN_LAST_APPLIED = "plan_last_applied_date"
+        private const val KEY_PLAN_RESTORE = "plan_restore_limit_minutes"
+        private const val KEY_XHS_NOTES = "xhs_notes_enabled"
     }
 }

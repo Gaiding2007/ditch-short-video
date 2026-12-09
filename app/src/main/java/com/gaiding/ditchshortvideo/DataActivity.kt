@@ -2,6 +2,7 @@ package com.gaiding.ditchshortvideo
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.DatePickerDialog
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
@@ -17,13 +18,14 @@ import com.gaiding.ditchshortvideo.data.PlanEngine
 import com.gaiding.ditchshortvideo.data.Prefs
 import com.gaiding.ditchshortvideo.data.UsageStore
 import com.gaiding.ditchshortvideo.share.ChartShare
+import com.gaiding.ditchshortvideo.ui.CurvePeriod
+import com.gaiding.ditchshortvideo.ui.CurveSeries
 import com.gaiding.ditchshortvideo.ui.DailyCurveView
-import com.gaiding.ditchshortvideo.ui.DailyPoint
 import com.gaiding.ditchshortvideo.ui.HeatmapView
+import com.gaiding.ditchshortvideo.ui.UsageCalendarView
 import com.gaiding.ditchshortvideo.ui.Ui
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
+import java.time.YearMonth
 import kotlin.math.max
 
 class DataActivity : Activity() {
@@ -34,13 +36,19 @@ class DataActivity : Activity() {
     private lateinit var curveScroll: HorizontalScrollView
     private lateinit var curveSummary: TextView
     private lateinit var planBody: LinearLayout
-    private lateinit var dailyList: LinearLayout
+    private lateinit var calendar: UsageCalendarView
+    private lateinit var calendarMonthLabel: TextView
+    private lateinit var rangeRow: LinearLayout
     private lateinit var heatmap: HeatmapView
     private lateinit var heatScroll: HorizontalScrollView
     private lateinit var heatSummary: TextView
     private lateinit var weekSummary: TextView
 
     private var selectedGoal = 30
+    private var selectedPeriod = CurvePeriod.MONTH
+    private var customStart: LocalDate? = null
+    private var customEnd: LocalDate? = null
+    private var calendarMonth: YearMonth = YearMonth.now()
     private var chartPreview: ChartShare.RenderedChart? = null
     private var curveScrolled = false
     private var heatScrolled = false
@@ -85,7 +93,7 @@ class DataActivity : Activity() {
         content.addView(buildWeekCard(), topMargin(14))
         content.addView(buildCurveCard(), topMargin(14))
         content.addView(buildPlanCard(), topMargin(14))
-        content.addView(buildDailyListCard(), topMargin(14))
+        content.addView(buildCalendarCard(), topMargin(14))
         content.addView(buildHeatmapCard(), topMargin(14))
         content.addView(buildFooter(), topMargin(22))
         return root
@@ -122,7 +130,7 @@ class DataActivity : Activity() {
     }
 
     private fun showSharePreview() {
-        val chart = ChartShare.create(this, prefs, usage) ?: return
+        val chart = ChartShare.create(this, prefs, usage, currentWindow()) ?: return
         chartPreview?.bitmap?.recycle()
         chartPreview = chart
 
@@ -169,9 +177,34 @@ class DataActivity : Activity() {
             Ui.sectionHeader(
                 this,
                 "每日曲线",
-                "过去 30 天，标出每天的具体时长；轻触曲线上的点查看日期与时长，启用计划后会多一条未来曲线。"
+                "选择周、月、年或自定义范围；轻触曲线上的点查看日期与时长，启用计划后会多一条计划曲线。"
             )
         )
+        val ranges = Ui.row(this)
+        rangeRow = ranges
+        listOf(
+            CurvePeriod.WEEK to "周",
+            CurvePeriod.MONTH to "月",
+            CurvePeriod.YEAR to "年",
+            CurvePeriod.CUSTOM to "自定义"
+        ).forEachIndexed { index, (period, label) ->
+            val chip = rangeChip(label, period == selectedPeriod)
+            chip.setOnClickListener {
+                if (period == CurvePeriod.CUSTOM) {
+                    pickCustomRange()
+                } else {
+                    selectedPeriod = period
+                    curveScrolled = false
+                    refreshCurve()
+                    refreshRangeChips()
+                }
+            }
+            val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            if (index > 0) params.leftMargin = Ui.dp(this, 4)
+            ranges.addView(chip, params)
+        }
+        ranges.tag = "curveRanges"
+        card.addView(ranges, topMargin(8))
         curveSummary = Ui.text(this, "", 12f, Ui.colorOf(this, R.color.ink_soft))
         card.addView(curveSummary, topMargin(8))
 
@@ -207,6 +240,84 @@ class DataActivity : Activity() {
         return row
     }
 
+    private fun rangeChip(label: String, selected: Boolean): TextView =
+        Ui.text(
+            this,
+            label,
+            11f,
+            Ui.colorOf(this, if (selected) R.color.accent_deep else R.color.ink_soft),
+            bold = selected
+        ).apply {
+            gravity = Gravity.CENTER
+            setBackgroundResource(if (selected) R.drawable.bg_accent_pill else R.drawable.bg_soft_pill)
+            setPadding(Ui.dp(this@DataActivity, 5), Ui.dp(this@DataActivity, 7),
+                Ui.dp(this@DataActivity, 5), Ui.dp(this@DataActivity, 7))
+            isClickable = true
+        }
+
+    private fun refreshRangeChips() {
+        rangeRow.removeAllViews()
+        listOf(
+            CurvePeriod.WEEK to "周",
+            CurvePeriod.MONTH to "月",
+            CurvePeriod.YEAR to "年",
+            CurvePeriod.CUSTOM to "自定义"
+        ).forEachIndexed { index, (period, label) ->
+            val chip = rangeChip(label, period == selectedPeriod)
+            chip.setOnClickListener {
+                if (period == CurvePeriod.CUSTOM) {
+                    pickCustomRange()
+                } else {
+                    selectedPeriod = period
+                    curveScrolled = false
+                    refreshCurve()
+                    refreshRangeChips()
+                }
+            }
+            val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            if (index > 0) params.leftMargin = Ui.dp(this, 4)
+            rangeRow.addView(chip, params)
+        }
+    }
+
+    private fun pickCustomRange() {
+        val today = DayUtils.today()
+        val initialStart = customStart ?: today.minusDays(29)
+        val startDialog = DatePickerDialog(
+            this,
+            { _, year, month, day ->
+                val start = LocalDate.of(year, month + 1, day)
+                val initialEnd = customEnd ?: today
+                val endDialog = DatePickerDialog(
+                    this,
+                    { _, endYear, endMonth, endDay ->
+                        var end = LocalDate.of(endYear, endMonth + 1, endDay)
+                        if (end.isAfter(today)) end = today
+                        if (end.isBefore(start)) end = start
+                        customStart = start
+                        customEnd = end
+                        selectedPeriod = CurvePeriod.CUSTOM
+                        curveScrolled = false
+                        refreshCurve()
+                        refreshRangeChips()
+                    },
+                    initialEnd.year,
+                    initialEnd.monthValue - 1,
+                    initialEnd.dayOfMonth
+                )
+                endDialog.datePicker.maxDate = System.currentTimeMillis()
+                endDialog.show()
+            },
+            initialStart.year,
+            initialStart.monthValue - 1,
+            initialStart.dayOfMonth
+        )
+        startDialog.datePicker.maxDate = System.currentTimeMillis()
+        startDialog.show()
+    }
+
+    private fun currentWindow() = CurveSeries.window(selectedPeriod, customStart, customEnd)
+
     private fun buildPlanCard(): View {
         val card = Ui.card(this)
         card.addView(
@@ -221,17 +332,48 @@ class DataActivity : Activity() {
         return card
     }
 
-    private fun buildDailyListCard(): View {
+    private fun buildCalendarCard(): View {
         val card = Ui.card(this)
         card.addView(
             Ui.sectionHeader(
                 this,
                 "每日明细",
-                "最近 30 天，具体到分钟。"
+                "按月查看；日期下是当天时长，例如 1h05m。"
             )
         )
-        dailyList = Ui.column(this)
-        card.addView(dailyList, topMargin(6))
+        val head = Ui.row(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val prev = Ui.text(this, "‹", 24f, Ui.colorOf(this, R.color.ink_soft), bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(Ui.dp(this@DataActivity, 8), 0, Ui.dp(this@DataActivity, 8), 0)
+            isClickable = true
+            setOnClickListener {
+                calendarMonth = calendarMonth.minusMonths(1)
+                refreshCalendar()
+            }
+        }
+        head.addView(prev)
+        calendarMonthLabel = Ui.text(this, "", 14f, Ui.colorOf(this, R.color.ink), bold = true).apply {
+            gravity = Gravity.CENTER
+        }
+        head.addView(calendarMonthLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val next = Ui.text(this, "›", 24f, Ui.colorOf(this, R.color.ink_soft), bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(Ui.dp(this@DataActivity, 8), 0, Ui.dp(this@DataActivity, 8), 0)
+            isClickable = true
+            setOnClickListener {
+                val current = YearMonth.now()
+                if (calendarMonth.isBefore(current)) {
+                    calendarMonth = calendarMonth.plusMonths(1)
+                    refreshCalendar()
+                }
+            }
+        }
+        head.addView(next)
+        card.addView(head, topMargin(6))
+        calendar = UsageCalendarView(this)
+        card.addView(calendar, topMargin(4))
         return card
     }
 
@@ -298,7 +440,7 @@ class DataActivity : Activity() {
         refreshSummary()
         refreshCurve()
         renderPlanBody()
-        refreshDailyList()
+        refreshCalendar()
         refreshHeatmap()
     }
 
@@ -317,35 +459,17 @@ class DataActivity : Activity() {
     }
 
     private fun refreshCurve() {
-        val today = DayUtils.today()
+        val window = currentWindow()
         val state = PlanEngine.state(prefs, usage)
-        val start = state.startDate
-        val past = usage.recentDays(30).map { day ->
-            val planned = if (state.enabled && start != null && !day.date.isBefore(start)) {
-                PlanEngine.limitFor(day.date, state.goalMinutes, state.baselineMinutes, start)
-            } else {
-                null
-            }
-            DailyPoint(day.date, day.seconds, planned)
-        }.toMutableList()
-
-        if (state.enabled && start != null) {
-            for (offset in 1..PlanEngine.HORIZON_DAYS) {
-                val date = today.plusDays(offset.toLong())
-                past.add(
-                    DailyPoint(
-                        date,
-                        null,
-                        PlanEngine.limitFor(date, state.goalMinutes, state.baselineMinutes, start)
-                    )
-                )
-            }
-        }
-        curve.submit(past)
+        val points = CurveSeries.points(window, prefs, usage)
+        curve.submit(points)
+        val activeDays = points.count { (it.seconds ?: 0L) > 0L }
+        val total = points.sumOf { it.seconds ?: 0L }
+        val rangeText = "${window.label} · $activeDays 天有记录 · ${DayUtils.humanDuration(total)}"
         curveSummary.text = if (state.enabled) {
-            "目标 ${state.goalMinutes} 分钟 · 计划第 ${state.dayIndex + 1}/${PlanEngine.HORIZON_DAYS} 天 · 今天自动额度 ${state.todayLimit} 分钟"
+            "$rangeText\n目标 ${state.goalMinutes} 分钟 · 计划第 ${state.dayIndex + 1}/${PlanEngine.HORIZON_DAYS} 天 · 今天自动额度 ${state.todayLimit} 分钟"
         } else {
-            "还没有启用计划；先按自己的额度记录，攒够 3 天再生成。"
+            "$rangeText\n还没有启用计划；先按自己的额度记录，攒够 3 天再生成。"
         }
         if (!curveScrolled) {
             curveScrolled = true
@@ -353,6 +477,7 @@ class DataActivity : Activity() {
                 curveScroll.scrollTo(max(0, curve.scrollXForToday(curveScroll.width)), 0)
             }
         }
+        refreshRangeChips()
     }
 
     private fun renderPlanBody() {
@@ -425,8 +550,13 @@ class DataActivity : Activity() {
             val off = Ui.ghostButton(this, "关闭自动计划").apply {
                 setTextColor(Ui.colorOf(this@DataActivity, R.color.danger))
                 setOnClickListener {
-                    prefs.clearPlan()
-                    Ui.toast(this@DataActivity, "已关闭自动计划，当前额度保留")
+                    val restore = prefs.planRestoreLimitMinutes
+                    PlanEngine.disable(prefs)
+                    Ui.toast(
+                        this@DataActivity,
+                        if (restore != null) "已关闭自动计划，额度恢复为 $restore 分钟"
+                        else "已关闭自动计划"
+                    )
                     refreshAll()
                 }
             }
@@ -462,61 +592,10 @@ class DataActivity : Activity() {
         refreshAll()
     }
 
-    private fun refreshDailyList() {
-        dailyList.removeAllViews()
-        val today = DayUtils.today()
-        val days = usage.recentDays(30).reversed()
-        val state = PlanEngine.state(prefs, usage)
-        val start = state.startDate
-        var added = 0
-        days.forEach { day ->
-            val planned = if (state.enabled && start != null && !day.date.isBefore(start)) {
-                PlanEngine.limitFor(day.date, state.goalMinutes, state.baselineMinutes, start)
-            } else {
-                null
-            }
-            if (day.seconds <= 0L && planned == null) return@forEach
-            if (added > 0) dailyList.addView(Ui.divider(this), topMargin(3))
-            added++
-
-            val row = Ui.row(this).apply {
-                setPadding(0, Ui.dp(this@DataActivity, 8), 0, Ui.dp(this@DataActivity, 8))
-            }
-            val dateText = Ui.text(
-                this,
-                if (day.date == today) "今天" else formattedDay(day.date),
-                12f,
-                Ui.colorOf(this, R.color.ink),
-                bold = day.date == today
-            )
-            row.addView(dateText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-
-            val right = Ui.column(this)
-            right.gravity = Gravity.END
-            right.addView(
-                Ui.text(
-                    this,
-                    DayUtils.humanDuration(day.seconds),
-                    13f,
-                    Ui.colorOf(this, if (day.seconds > 0) R.color.ink else R.color.ink_faint),
-                    bold = true
-                )
-            )
-            if (planned != null) {
-                right.addView(
-                    Ui.text(this, "计划 $planned 分钟", 10f, Ui.colorOf(this, R.color.warning)),
-                    topMargin(2)
-                )
-            }
-            row.addView(right)
-            dailyList.addView(row)
-        }
-        if (added == 0) {
-            dailyList.addView(
-                Ui.text(this, "还没有记录。打开一个监控 App 的短视频页面试试。", 11f, Ui.colorOf(this, R.color.ink_soft)),
-                topMargin(8)
-            )
-        }
+    private fun refreshCalendar() {
+        calendarMonthLabel.text = "${calendarMonth.year}年${calendarMonth.monthValue}月"
+        val map = usage.recentMap(400)
+        calendar.submit(calendarMonth, map, prefs.dailyLimitMinutes)
     }
 
     private fun refreshHeatmap() {
@@ -537,9 +616,6 @@ class DataActivity : Activity() {
             }
         }
     }
-
-    private fun formattedDay(date: LocalDate): String =
-        date.format(DateTimeFormatter.ofPattern("M月d日 E", Locale.CHINA))
 
     private fun topMargin(dp: Int): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(

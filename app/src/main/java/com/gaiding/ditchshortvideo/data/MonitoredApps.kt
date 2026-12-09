@@ -15,6 +15,8 @@ data class MonitoredApp(
 )
 
 object MonitoredApps {
+    const val XHS_PACKAGE = "com.xingin.xhs"
+
     val all: List<MonitoredApp> = listOf(
         MonitoredApp(
             packageName = "com.ss.android.ugc.aweme",

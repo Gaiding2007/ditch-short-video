@@ -33,7 +33,11 @@ object ShortVideoDetector {
 
     fun shouldClearActivityOnOverlay(pkg: String): Boolean = pkg in activityClearPackages
 
-    fun evaluate(page: PageSnapshot): Detection {
+    fun evaluate(
+        page: PageSnapshot,
+        xhsVideoEnabled: Boolean = true,
+        xhsNotesEnabled: Boolean = false
+    ): Detection {
         if (page.nodes.isEmpty()) {
             return Detection(false, "页面结构为空", 0)
         }
@@ -62,7 +66,21 @@ object ShortVideoDetector {
             "com.ss.android.ugc.aweme" -> douyin(activity, labels, classes, focusedEditor)
             "com.smile.gifmaker" -> kuaishou(activity, labels, classes, focusedEditor)
             "com.tencent.mm" -> wechatFinder(activity, labels, focusedEditor)
-            "com.xingin.xhs" -> xiaohongshu(activity, labels, classes, focusedEditor)
+            "com.xingin.xhs" -> {
+                if (xhsVideoEnabled) {
+                    val video = xiaohongshu(activity, labels, classes, focusedEditor)
+                    if (video.isShortVideo) return video
+                }
+                if (xhsNotesEnabled) {
+                    xiaohongshuNote(activity, labels, classes, focusedEditor)
+                } else {
+                    Detection(
+                        false,
+                        if (xhsVideoEnabled) "小红书当前不是视频页" else "小红书计时未启用",
+                        if (xhsVideoEnabled) 20 else 0
+                    )
+                }
+            }
             "tv.danmaku.bili" -> bilibili(activity, labels, classes, ids, focusedEditor)
             else -> Detection(false, "未适配的 App", 0)
         }
@@ -243,9 +261,26 @@ object ShortVideoDetector {
         classes: List<String>,
         focusedEditor: Boolean
     ): Detection {
-        val excluded = listOf("Comment", "Search", "Login", "Chat", "Profile")
+        val excluded = listOf(
+            "Comment", "Search", "Login", "Chat", "Profile",
+            "Message", "Notification", "Inbox", "Conversation"
+        )
         if (excluded.any { activity.contains(it, true) }) {
             return Detection(false, "小红书当前不是视频播放页", 20)
+        }
+        // The messages/notifications tab keeps IndexActivityV2 and can expose
+        // like/comment labels (and sometimes an inactive preview surface).
+        // Strong message labels without real playback are not a video feed.
+        if (hasXhsMessageEvidence(labels) &&
+            !hasPlaybackProgress(classes, labels) &&
+            (activity.isBlank() || activity.contains("IndexActivityV2", true))
+        ) {
+            return Detection(false, "小红书当前是消息页", 15)
+        }
+        if (!hasVideoSurface(classes) && !hasPlaybackProgress(classes, labels) &&
+            hasXhsMessageEvidence(labels)
+        ) {
+            return Detection(false, "小红书当前是消息页", 15)
         }
         if (focusedEditor) {
             return Detection(false, "输入框正在使用", 15)
@@ -289,6 +324,58 @@ object ShortVideoDetector {
         }
         return Detection(false, "疑似小红书视频页，但缺少互动/播放证据", 30)
     }
+
+    /**
+     * Xiaohongshu image/text notes. They live on NoteDetailActivity just like
+     * video notes, so require an actual note body plus the like/collect rail
+     * and explicitly reject video evidence. This makes the new option
+     * independent from the short-video feed.
+     */
+    private fun xiaohongshuNote(
+        activity: String,
+        labels: List<String>,
+        classes: List<String>,
+        focusedEditor: Boolean
+    ): Detection {
+        val excluded = listOf(
+            "Comment", "Search", "Login", "Chat", "Profile",
+            "Message", "Notification", "Inbox", "Conversation"
+        )
+        if (excluded.any { activity.contains(it, true) }) {
+            return Detection(false, "小红书当前不是图文笔记页", 15)
+        }
+        if (focusedEditor) return Detection(false, "输入框正在使用", 15)
+        if (hasXhsMessageEvidence(labels)) {
+            return Detection(false, "小红书当前是消息页", 15)
+        }
+        if (!activity.contains("NoteDetail", true)) {
+            return Detection(false, "小红书当前不在笔记详情", 10)
+        }
+        if (hasVideoSurface(classes) || hasPlaybackProgress(classes, labels)) {
+            return Detection(false, "这是小红书视频笔记", 20)
+        }
+        val rail = railCategoryCount(labels)
+        val hasBody = labels.any { it.length >= 12 } ||
+            labels.any { it.contains("图文") || it.contains("笔记正文") }
+        if (rail >= 2 && hasBody) {
+            return Detection(true, "小红书图文笔记：互动 $rail 项", 74)
+        }
+        return Detection(false, "小红书图文笔记缺少正文或互动证据", 25)
+    }
+
+    private fun hasPlaybackProgress(classes: List<String>, labels: List<String>): Boolean =
+        classes.any { it.contains("seekbar") } ||
+            labels.any { durationPattern.containsMatchIn(it) } ||
+            labels.any { it.contains("播放") || it.contains("暂停") }
+
+    private fun hasXhsMessageEvidence(labels: List<String>): Boolean =
+        labels.any { label ->
+            label == "消息" ||
+                label.contains("消息列表") ||
+                label.contains("赞和收藏") ||
+                label.contains("聊天记录") ||
+                label.contains("私信列表")
+        }
 
     private fun bilibili(
         activity: String,

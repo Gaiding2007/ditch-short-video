@@ -229,7 +229,11 @@ class ShortVideoAccessibilityService : AccessibilityService() {
 
         val page = SnapshotBuilder.capture(root, pkg, activity)
         lastPage = page
-        val result = ShortVideoDetector.evaluate(page)
+        val result = ShortVideoDetector.evaluate(
+            page,
+            xhsVideoEnabled = prefs.monitoredPackages.contains(MonitoredApps.XHS_PACKAGE),
+            xhsNotesEnabled = prefs.xhsNotesEnabled
+        )
         val changed = detection?.isShortVideo != result.isShortVideo
         detection = result
         if (changed) {

@@ -2,8 +2,8 @@
 
 > 仓库：<https://github.com/Gaiding2007/ditch-short-video>
 > 包名：`com.gaiding.ditchshortvideo`
-> 当前版本：`0.2.4`（versionCode `24`）
-> 当前阶段：0.2.4 精简版；移除常驻“页面识别守护中”通知与设置页额度卡，备份/导入迁到设置，首页只保留右上角“数据”入口。
+> 当前版本：`0.2.5`（versionCode `25`）
+> 当前阶段：0.2.5 曲线与月历版；曲线可选周/月/年/自定义并同步分享图，每日明细分改为月历，新增小红书图文帖计时，控制计划改为按最近 7 天拟合。
 
 ---
 
@@ -15,11 +15,11 @@
 
 ### 0.2 已确认的需求口径
 
-1. **指定检测哪些软件**：第一版固定支持 5 个 App，用户可在首页开关中勾选要监控的 App：
+1. **指定检测哪些软件**：固定支持 5 个 App，并在 0.2.5 增加一个独立的“小红书帖子”图文计时项：
    - 抖音 `com.ss.android.ugc.aweme`
    - 快手 `com.smile.gifmaker`
    - 微信视频号 `com.tencent.mm`（只统计视频号，不统计聊天/朋友圈）
-   - 小红书 `com.xingin.xhs`（只统计有视频画面/播放证据的笔记或视频流，图文不计）
+   - 小红书 `com.xingin.xhs`（视频流/视频笔记；0.2.5 起“小红书帖子”可单独开关，只统计图文笔记，两个开关互不影响）
    - 哔哩哔哩 `tv.danmaku.bili`（只统计故事/竖屏播放页）
 2. **严格页面识别**：只有识别到短视频页面才开始/继续计时；识别不到就不计时。宁可漏计，不误计聊天、搜索、个人主页；评论区短暂查看按宽限处理。
 3. **暂停逻辑**：离开短视频页面、切换到别的 App、锁屏、熄屏、无障碍服务断开，暂停计时；回到短视频页面后重新开始累计。连续识别 2 秒才确认，避免滑动/过场误触。评论区等临时页面最多继续计 30 秒；普通页面抖动/短暂切换保留 3 秒，避免 ColorOS 的 SystemUI、输入法覆盖窗口造成频繁停表。
@@ -30,11 +30,11 @@
 8. **小米超级岛**：优先走 Android 16 的 Promoted Ongoing（`POST_PROMOTED_NOTIFICATIONS` + `requestPromotedOngoing`），系统支持时上岛，不支持时自然回退普通通知。0.2.2 起不再在设置/诊断里暴露测试开关，通知由系统自动处理。
 9. **类 GitHub 小绿点**：数据页展示全年 7 行 × 周的热力图，按当天刷视频时长/额度分 5 档颜色，今天有描边，未来日期淡灰。
 10. **无障碍断开提醒**：页面识别服务被系统中断或销毁时，发一条可点击的通知，点按直接跳到系统无障碍设置；重新连接后自动取消。
-11. **版本与仓库**：当前版本 `0.2.4`，每次改动写本日志，每个版本通过 git 提交并推送 GitHub；APK 同时上传 GitHub Release。
+11. **版本与仓库**：当前版本 `0.2.5`，每次改动写本日志，每个版本通过 git 提交并推送 GitHub；APK 同时上传 GitHub Release。
 12. **独立数据页**：数据从首页拆出，包含最近 7 天摘要、每日曲线、每日明细和年度热力图；首页右上角提供“数据”入口，不必向下滚动。
-13. **每日曲线与控制计划**：每日曲线用平滑曲线标出过去每天的具体时长，点上显示分钟标签；触摸点会弹出小标签，显示具体日期、实际时长和计划额度。用户选择一个希望控制到的目标时长（15–120 分钟），积累至少 3 天记录后，生成 14 天从当前水平滑向目标、带轻微噪声的计划曲线，并自动把每天额度设为计划值。前 3 天先按现有水平，之后逐步下降/上升。目标档位可直接点选；启用后可按新目标更新或关闭。
-14. **APK 命名**：构建后自动复制一份带版本号的 APK，例如 `ditch-short-video-0.2.4.apk` / `ditch-short-video-0.2.4-debug.apk`；GitHub Release 也使用该名字。
-15. **分享图与本地备份**：数据页可把最近 30 天曲线渲染成 PNG 并调用系统分享面板；设置页可把设置、监控 App、计划状态和每日记录导出为 JSON，或从 JSON 导入恢复（导入覆盖当前数据）。文件由系统文件选择器选择，不上传。
+13. **每日曲线与控制计划**：曲线可选周/月/年/自定义范围，默认月；点上有分钟标签，触摸点弹出日期、实际时长和计划额度。用户选择一个希望控制到的目标时长（15–120 分钟），积累至少 3 天记录后，用最近 7 天中**有记录的日子**做拟合，生成 14 天从当前水平滑向目标、带轻微噪声的计划曲线，并自动把每天额度设为计划值；每天首次启动会重新拟合。目标档位可直接点选；启用后可按新目标更新或关闭，关闭时恢复开启计划前的额度。
+14. **APK 命名**：构建后自动复制一份带版本号的 APK，例如 `ditch-short-video-0.2.5.apk` / `ditch-short-video-0.2.5-debug.apk`；GitHub Release 也使用该名字。
+15. **分享图与本地备份**：数据页把当前选择范围的曲线渲染成 PNG 并调用系统分享面板（分享图与页面选择同步）；设置页可把设置、监控 App、计划状态和每日记录导出为 JSON，或从 JSON 导入恢复（导入覆盖当前数据）。文件由系统文件选择器选择，不上传。
 16. **分享预览**：0.2.3 起点“分享图”先生成图片并弹出预览，确认后才调用系统分享面板；取消时释放位图。
 17. **后台守护（尽力而为）**：0.2.4 起不再使用前台服务/常驻通知，只保留 15 分钟 AlarmManager watchdog、断开提醒和 ColorOS 保活引导。Android 不允许普通 App 自行重新启用无障碍，被强行停止后仍需用户点一次，不能承诺 100% 不被杀；没有 FGS 后，后台存活能力会比 0.2.3 弱。
 
@@ -67,8 +67,8 @@
 - 调试签名：`keystore/debug.keystore`，alias `androiddebugkey`，store/key 密码均为 `android`。这是公开的调试证书，只用于本地调试，不对外分发。
 - 仓库带 Gradle Wrapper（Gradle `8.14`，bin 分发）；`gradle.properties` 关闭 vfs watch、Kotlin 采用 in-process 编译。当前沙箱的离线缓存缺少 AGP 的 aapt2，因此本机构建时额外传 `-Pandroid.aapt2FromMavenOverride=D:\applications\SDK\build-tools\36.1.0\aapt2.exe`；普通联网环境无需该参数。
 - `settings.gradle.kts` 用 `resolutionStrategy` 将插件坐标指向本地缓存中的 AGP/Kotlin 构件。
-- 本地没有 JUnit 缓存且外网 Maven 不可达，因此不写 `src/test` 单测；页面规则自检放在 App 内“诊断”页运行，共 28 个纯逻辑用例。
-- APK 输出：debug 为 `app/build/outputs/apk/debug/app-debug.apk`，release 为 `app/build/outputs/apk/release/app-release.apk`；构建结束会自动复制带版本号的 `ditch-short-video-0.2.4.apk` / `ditch-short-video-0.2.4-debug.apk`。0.1.0 起对外分发使用 release APK。
+- 本地没有 JUnit 缓存且外网 Maven 不可达，因此不写 `src/test` 单测；页面规则自检放在 App 内“诊断”页运行，共 31 个纯逻辑用例。
+- APK 输出：debug 为 `app/build/outputs/apk/debug/app-debug.apk`，release 为 `app/build/outputs/apk/release/app-release.apk`；构建结束会自动复制带版本号的 `ditch-short-video-0.2.5.apk` / `ditch-short-video-0.2.5-debug.apk`。0.1.0 起对外分发使用 release APK。
 
 ### 0.5 代码地图
 
@@ -77,12 +77,12 @@ app/src/main/java/com/gaiding/ditchshortvideo/
 ├── DitchApp.kt                     Application，创建通知渠道
 ├── MainActivity.kt                 首页：进度环、准备步骤、App 开关；右上角数据/设置入口
 ├── SettingsActivity.kt             提醒文案、权限、计时规则、备份/导入、清空数据、关于
-├── DataActivity.kt                 独立数据页：每日曲线、控制计划、明细、热力图、分享图
-├── DiagnosticsActivity.kt          运行状态、最近事件、28 项页面规则自检、系统通知信息
+├── DataActivity.kt                 独立数据页：周/月/年/自定义曲线、控制计划、月历、热力图、分享图
+├── DiagnosticsActivity.kt          运行状态、最近事件、31 项页面规则自检、系统通知信息
 ├── data/
 │   ├── MonitoredApps.kt            5 个 App 元数据
 │   ├── DayUtils.kt                 日期/时长/文案格式化
-│   ├── PlanEngine.kt               3 天门槛、14 天额度滑降、噪声、自动应用
+│   ├── PlanEngine.kt               3 天门槛、最近 7 天拟合、14 天额度滑降、噪声、恢复原额度
 │   ├── BackupManager.kt            本地 JSON 备份/导入与字段校验
 │   ├── Prefs.kt                    设置、提醒文案、计划字段
 │   └── UsageStore.kt               每日秒数、400 天清理、备份快照/恢复
@@ -96,21 +96,70 @@ app/src/main/java/com/gaiding/ditchshortvideo/
 │   ├── Guardian.kt                 断开提醒渠道、15 分钟 watchdog
 │   ├── GuardReceiver.kt            watchdog 检查与断线提醒
 │   ├── BootReceiver.kt             开机重建 watchdog
-│   └── DetectorSelfTest.kt         28 个纯逻辑用例
+│   └── DetectorSelfTest.kt         31 个纯逻辑用例（含小红书消息页/图文帖）
 ├── notify/
 │   ├── ReminderNotifier.kt         通知渠道、超时提醒、上岛 extras
 │   ├── ReminderActionReceiver.kt   通知“关闭提醒”动作
 │   └── XiaomiIsland.kt             小米超级岛诊断与实验参数
 ├── share/
-│   ├── ChartShare.kt               生成最近 30 天曲线 PNG、预览与系统分享
+│   ├── ChartShare.kt               按当前曲线范围生成 PNG、预览与系统分享
 │   └── ShareProvider.kt            只读 ContentProvider，临时共享图表
 ├── system/SystemStatus.kt          权限/后台状态与跳转
-└── ui/                             平台 View 工具、进度环、热力图、每日曲线
+└── ui/                             平台 View 工具、进度环、热力图、每日曲线、月历
 ```
 
 ---
 
 ## 1. 版本记录
+
+### 0.2.5 — 2026-12-09
+
+曲线范围与月历版。用户（m07054）提出：曲线可选周/月/年/自定义并同步分享图；每日明细分改为月历，日期下写 `xxhxxm`；小红书消息页不计时；在五个计时项外新增独立的“小红书帖子”图文计时；控制计划用最近 7 天拟合、每天刷新；关闭自动计划恢复开启前额度；版本 0.2.5。
+
+**功能**
+
+- **曲线范围**：新增 `ui/CurveSeries.kt`，`CurvePeriod.WEEK/MONTH/YEAR/CUSTOM` 与 `CurveWindow`；数据页曲线卡增加“周/月/年/自定义”chips，自定义用两个 `DatePickerDialog` 选起止日（结束不超过今天）。`CurveSeries.points()` 输出窗口内每日实际值，并在启用计划且窗口结束于今天时追加未来 14 天计划点。
+- **分享图同步**：`ChartShare.create(..., window)` 接收当前 `CurveWindow`，标题副文案用 `window.label`；分享图与页面选择一致。`DailyCurveView` 按点数自动调整列宽与标签密度，年视图不再挤成一团。
+- **月历**：新增 `ui/UsageCalendarView.kt`，按周一开始 7 列，每格日期 + `HhMMm`（如 `1h05m`，0 为 `0h0m`），按当天用量/额度用 heat_0..4 着色，今天 accent 描边；数据页“每日明细”改为可翻月的月历，下一月不超过当月，旧列表删除。
+- **小红书**：`Prefs` 新增 `xhsNotesEnabled`（默认 true）与 `isMonitored` 特判；首页 App 卡增加第六行“小红书帖子 / 图文笔记 · 与视频分开计时”，独立 Switch；“至少保留一个计时项”同时考虑图文开关。`ShortVideoDetector` 新增 `xiaohongshuNote`，要求 `NoteDetailActivity`、无视频/进度、互动 ≥2、正文 ≥12 字；消息页通过 Activity 关键词或“消息/消息列表/赞和收藏/聊天记录/私信列表”否决，即使暴露 SurfaceView 也不计时。自检新增 3 例，总数 31。
+- **计划拟合**：`PlanEngine.baselineMinutes()` 只取最近 7 天中有记录的日子求平均（1–6 天为 0、第 7 天有数据时只按第 7 天算）；`applyToday()` 每天首次调用重新计算 `planBaselineMinutes` 并写入当天额度；3 天记录门槛保留。`limitFor()` 从 baseline 滑向目标，±3 分钟确定性噪声，clamp 1–1440。
+- **关闭恢复**：`Prefs` 新增 `planRestoreLimitMinutes`；首次启用计划时记住当前额度，关闭计划时 `PlanEngine.disable()` 恢复该值并清理计划字段。手动改额度/清空数据/导入备份仍会关闭计划，避免脏状态。
+- **版本**：`versionCode 25` / `versionName 0.2.5`；APK 自动命名 `ditch-short-video-0.2.5.apk` / `ditch-short-video-0.2.5-debug.apk`。
+
+**验证**
+
+- `:app:assembleDebug` 成功（26s，38 tasks），debug APK 1,043,140 字节；仅有既有弃用警告。
+- API 36 模拟器：周曲线 7 天、月曲线 30 天、年曲线 365 天、自定义 2026/11/10–2026/12/9 均正常；自定义分享图预览副标题同步为 `2026/11/10–2026/12/9`。
+- 月历正常显示 2026 年 12 月，1–9 日 `0h10m`…`1h20m`，0 记录显示 `0h0m`，颜色随用量加深；可翻到上月。
+- 计划实测：预置额度 45 分钟、9 天记录，启用 30 分钟目标后 baseline 55、当天额度 52、`plan_restore_limit_minutes=45`；关闭计划后 `daily_limit_minutes` 恢复 45，计划字段清空。
+- 页面规则自检 31/31 通过；首页第六行“小红书帖子”开关正常显示。
+- `:app:assembleRelease` 成功（30s，45 tasks），release APK 771,356 字节；release 安装后 31/31 通过，版本 v0.2.5。APK 路径 `app/build/outputs/apk/release/ditch-short-video-0.2.5.apk`。
+- release 构建与发布：APK 已构建，GitHub Release 待发布。
+
+**已知限制**
+
+- 曲线横轴只在“今天附近”初始滚动；年视图需要左右拖动才能看到年初的刻度，未做缩略图。
+- 月历在窄屏/大字体下 `1h20m` 可能换行；当前字号 8.5sp，后续可在设置加紧凑模式。
+- 小红书真实消息页/图文帖仍需真机逐页验证；31 项自检只覆盖结构特征。
+- 计划拟合是“有记录日的平均”，不是线性回归；这是为了满足“前 6 天为 0 时只按第 7 天”的口径。
+- B 站真实评论页仍未逐页验证（0.2.2 起的旧限制）。
+
+**本版不做**
+
+- 按 App 分曲线、曲线缩放/拖拽手柄。
+- 月历点击某天查看明细弹窗。
+- 小红书图文与视频的独立统计报表。
+
+**下一步建议**
+
+1. 真机验证小红书消息页、图文笔记、视频笔记三条路径。
+2. 观察月历在 360dp 窄屏上的文字换行。
+3. 如需要，给月历加“点击某天查看当天记录”的交互。
+
+**发布**
+
+- GitHub Release：待发布。
+- APK：待构建/上传。
 
 ### 0.2.4 — 2026-11-27
 

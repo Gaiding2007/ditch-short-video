@@ -9,7 +9,9 @@ object DetectorSelfTest {
         val name: String,
         val page: PageSnapshot,
         val expected: Boolean,
-        val expectedComment: Boolean? = null
+        val expectedComment: Boolean? = null,
+        val xhsVideoEnabled: Boolean = true,
+        val xhsNotesEnabled: Boolean = false
     )
 
     data class Failure(
@@ -35,7 +37,11 @@ object DetectorSelfTest {
         var passed = 0
 
         cases.forEach { case ->
-            val result = ShortVideoDetector.evaluate(case.page)
+            val result = ShortVideoDetector.evaluate(
+                case.page,
+                xhsVideoEnabled = case.xhsVideoEnabled,
+                xhsNotesEnabled = case.xhsNotesEnabled
+            )
             if (result.isShortVideo != case.expected) {
                 failures.add(
                     Failure(case.name, case.expected, result.isShortVideo, result.reason)
@@ -247,6 +253,49 @@ object DetectorSelfTest {
                 node("android.widget.TextView", desc = "评论")
             ),
             false
+        ),
+        Case(
+            "小红书图文笔记选项开启后应计时",
+            page(
+                "com.xingin.xhs",
+                "com.xingin.xhs.NoteDetailActivity",
+                node("android.widget.ImageView"),
+                node("android.widget.TextView", text = "这是一篇很长的图文笔记正文，记录今天的生活"),
+                node("android.widget.TextView", desc = "点赞 1.2万"),
+                node("android.widget.TextView", desc = "收藏 3456"),
+                node("android.widget.TextView", desc = "评论 789"),
+                node("android.widget.TextView", desc = "分享")
+            ),
+            true,
+            xhsNotesEnabled = true
+        ),
+        Case(
+            "小红书消息页不应计时",
+            page(
+                "com.xingin.xhs",
+                "com.xingin.xhs.IndexActivityV2",
+                node("android.widget.TextView", text = "消息"),
+                node("android.widget.TextView", text = "赞和收藏"),
+                node("android.widget.TextView", text = "评论"),
+                node("android.widget.TextView", text = "私信")
+            ),
+            false,
+            xhsNotesEnabled = true
+        ),
+        Case(
+            "只开小红书图文时视频笔记不应计时",
+            page(
+                "com.xingin.xhs",
+                "com.xingin.xhs.NoteDetailActivity",
+                node("android.view.SurfaceView"),
+                node("android.widget.SeekBar"),
+                node("android.widget.TextView", text = "00:12"),
+                node("android.widget.TextView", desc = "点赞"),
+                node("android.widget.TextView", desc = "收藏")
+            ),
+            false,
+            xhsVideoEnabled = false,
+            xhsNotesEnabled = true
         ),
         Case(
             "B 站故事模式应计时",
