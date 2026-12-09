@@ -158,8 +158,9 @@ app/src/main/java/com/gaiding/ditchshortvideo/
 
 **发布**
 
-- GitHub Release：待发布。
-- APK：待构建/上传。
+- GitHub Release：`v0.2.5`（release id `475014408`）。
+- APK：asset id `854880415`，`ditch-short-video-0.2.5.apk`，771,356 字节。
+- 下载：<https://github.com/Gaiding2007/ditch-short-video/releases/download/v0.2.5/ditch-short-video-0.2.5.apk>
 
 ### 0.2.4 — 2026-11-27
 
