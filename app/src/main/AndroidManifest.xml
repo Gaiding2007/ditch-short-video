@@ -56,6 +56,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".monitor.RecoveryLaunchReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".monitor.GuardReceiver"
             android:exported="false" />
 

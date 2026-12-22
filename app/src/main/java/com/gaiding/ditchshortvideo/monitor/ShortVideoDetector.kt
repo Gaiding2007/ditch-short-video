@@ -51,6 +51,12 @@ object ShortVideoDetector {
             .map(::normalize)
             .filter { it.isNotEmpty() }
             .toList()
+        val selectedLabels = page.nodes.asSequence()
+            .filter { it.selected }
+            .flatMap { sequenceOf(it.text, it.contentDescription) }
+            .map(::normalize)
+            .filter { it.isNotEmpty() }
+            .toList()
 
         val classes = page.nodes.map { it.className.lowercase() }
         val ids = page.nodes.map { it.viewId.lowercase() }
@@ -68,11 +74,11 @@ object ShortVideoDetector {
             "com.tencent.mm" -> wechatFinder(activity, labels, focusedEditor)
             "com.xingin.xhs" -> {
                 if (xhsVideoEnabled) {
-                    val video = xiaohongshu(activity, labels, classes, focusedEditor)
+                    val video = xiaohongshu(activity, labels, selectedLabels, classes, focusedEditor)
                     if (video.isShortVideo) return video
                 }
                 if (xhsNotesEnabled) {
-                    xiaohongshuNote(activity, labels, classes, focusedEditor)
+                    xiaohongshuNote(activity, labels, selectedLabels, classes, focusedEditor)
                 } else {
                     Detection(
                         false,
@@ -258,6 +264,7 @@ object ShortVideoDetector {
     private fun xiaohongshu(
         activity: String,
         labels: List<String>,
+        selectedLabels: List<String>,
         classes: List<String>,
         focusedEditor: Boolean
     ): Detection {
@@ -268,18 +275,10 @@ object ShortVideoDetector {
         if (excluded.any { activity.contains(it, true) }) {
             return Detection(false, "小红书当前不是视频播放页", 20)
         }
-        // The messages/notifications tab keeps IndexActivityV2 and can expose
-        // like/comment labels (and sometimes an inactive preview surface).
-        // Strong message labels without real playback are not a video feed.
-        if (hasXhsMessageEvidence(labels) &&
-            !hasPlaybackProgress(classes, labels) &&
-            (activity.isBlank() || activity.contains("IndexActivityV2", true))
-        ) {
-            return Detection(false, "小红书当前是消息页", 15)
-        }
-        if (!hasVideoSurface(classes) && !hasPlaybackProgress(classes, labels) &&
-            hasXhsMessageEvidence(labels)
-        ) {
+        // The messages tab keeps the main IndexActivityV2 and may still expose
+        // an old video surface, a seek bar or a progress label. Message markers
+        // therefore veto the video rule before any playback evidence is read.
+        if (hasXhsMessageEvidence(labels, selectedLabels)) {
             return Detection(false, "小红书当前是消息页", 15)
         }
         if (focusedEditor) {
@@ -334,6 +333,7 @@ object ShortVideoDetector {
     private fun xiaohongshuNote(
         activity: String,
         labels: List<String>,
+        selectedLabels: List<String>,
         classes: List<String>,
         focusedEditor: Boolean
     ): Detection {
@@ -345,7 +345,7 @@ object ShortVideoDetector {
             return Detection(false, "小红书当前不是图文笔记页", 15)
         }
         if (focusedEditor) return Detection(false, "输入框正在使用", 15)
-        if (hasXhsMessageEvidence(labels)) {
+        if (hasXhsMessageEvidence(labels, selectedLabels)) {
             return Detection(false, "小红书当前是消息页", 15)
         }
         if (!activity.contains("NoteDetail", true)) {
@@ -368,14 +368,19 @@ object ShortVideoDetector {
             labels.any { durationPattern.containsMatchIn(it) } ||
             labels.any { it.contains("播放") || it.contains("暂停") }
 
-    private fun hasXhsMessageEvidence(labels: List<String>): Boolean =
-        labels.any { label ->
-            label == "消息" ||
-                label.contains("消息列表") ||
-                label.contains("赞和收藏") ||
-                label.contains("聊天记录") ||
-                label.contains("私信列表")
-        }
+    private fun hasXhsMessageEvidence(labels: List<String>, selectedLabels: List<String>): Boolean {
+        // A bottom-nav tab labelled only "消息" is not enough on its own: the
+        // tab bar is present on the home video feed too. It becomes conclusive
+        // when that tab is selected, or when the page exposes message-list
+        // labels that cannot be confused with a video's like/comment rail.
+        if (selectedLabels.any { it == "消息" }) return true
+        val strongMarkers = listOf(
+            "消息列表", "赞和收藏", "评论和@", "发现群聊", "聊天记录",
+            "私信列表", "陌生人消息", "系统通知", "服务通知", "回复我的",
+            "提到我的", "新增关注"
+        )
+        return labels.any { label -> strongMarkers.any { label.contains(it) } }
+    }
 
     private fun bilibili(
         activity: String,

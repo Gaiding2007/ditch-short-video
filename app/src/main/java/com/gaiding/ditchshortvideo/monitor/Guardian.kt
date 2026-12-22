@@ -13,20 +13,24 @@ import android.os.SystemClock
 import android.provider.Settings
 import com.gaiding.ditchshortvideo.MainActivity
 import com.gaiding.ditchshortvideo.R
+import com.gaiding.ditchshortvideo.notify.ReminderNotifier
 import com.gaiding.ditchshortvideo.system.SystemStatus
 
 /**
- * Best-effort survival without a persistent foreground notification: a 15-minute
- * alarm checks whether accessibility is still connected and posts a recovery
- * notification if the system has cut it. Android does not allow an app to
- * re-enable its own accessibility service, so a force-stop still needs one tap.
+ * Best-effort survival without a persistent foreground notification: a five-minute
+ * alarm checks whether accessibility is still connected. If the permission is
+ * on but the service process has been left unbound, GuardReceiver first tries
+ * RecoveryManager's self-restart. The notification is only a one-shot alert for
+ * the case where the automatic attempts did not bring the service back.
  */
 object Guardian {
     const val CHANNEL_ALERT = "guard_alert_v1"
     const val ALERT_ID = 2101
 
-    private const val INTERVAL_MS = 15 * 60 * 1000L
+    private const val INTERVAL_MS = 5 * 60 * 1000L
     private const val REQUEST_GUARD = 4101
+    private const val STATE_PREFS = "guard_alert_state"
+    private const val KEY_ALERT_SHOWN = "alert_shown"
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -46,7 +50,7 @@ object Guardian {
         }
     }
 
-    fun schedule(context: Context) {
+    fun schedule(context: Context, delayMs: Long = INTERVAL_MS) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val pending = PendingIntent.getBroadcast(
             context,
@@ -54,7 +58,7 @@ object Guardian {
             Intent(context, GuardReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val triggerAt = SystemClock.elapsedRealtime() + INTERVAL_MS
+        val triggerAt = SystemClock.elapsedRealtime() + delayMs
         runCatching {
             manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
         }
@@ -62,6 +66,8 @@ object Guardian {
 
     fun notifyDisconnected(context: Context) {
         if (!SystemStatus.notificationsAllowed(context)) return
+        val state = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+        if (state.getBoolean(KEY_ALERT_SHOWN, false)) return
         ensureChannels(context)
         val open = PendingIntent.getActivity(
             context,
@@ -87,6 +93,7 @@ object Guardian {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+            .setTimeoutAfter(30 * 60 * 1000L)
             .setCategory(Notification.CATEGORY_ERROR)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
         if (Build.VERSION.SDK_INT >= 23) {
@@ -98,9 +105,23 @@ object Guardian {
                 ).build()
             )
         }
-        runCatching {
+        val posted = runCatching {
             context.getSystemService(NotificationManager::class.java)
                 ?.notify(ALERT_ID, builder.build())
+            true
+        }.getOrDefault(false)
+        if (posted) {
+            state.edit().putBoolean(KEY_ALERT_SHOWN, true).commit()
         }
+    }
+
+    /** Reconnected after a recovery: clear the alert and start a fresh episode. */
+    fun resetDisconnected(context: Context) {
+        context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
+        context.getSystemService(NotificationManager::class.java)?.cancel(ALERT_ID)
+        ReminderNotifier.cancelServiceStopped(context)
     }
 }

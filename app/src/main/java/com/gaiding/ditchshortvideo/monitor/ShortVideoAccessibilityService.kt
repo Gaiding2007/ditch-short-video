@@ -19,6 +19,7 @@ import com.gaiding.ditchshortvideo.data.PlanEngine
 import com.gaiding.ditchshortvideo.data.Prefs
 import com.gaiding.ditchshortvideo.data.UsageStore
 import com.gaiding.ditchshortvideo.notify.ReminderNotifier
+import com.gaiding.ditchshortvideo.system.SystemStatus
 
 /**
  * The only component that counts time.
@@ -91,9 +92,10 @@ class ShortVideoAccessibilityService : AccessibilityService() {
         prefs.guardArmed = true
         Guardian.ensureChannels(this)
         Guardian.schedule(this)
+        Guardian.resetDisconnected(this)
+        RecoveryManager.reset(this)
         lastReminderAttempt = -60_000L
         MonitorLog.add("无障碍服务已连接")
-        ReminderNotifier.cancelServiceStopped(this)
         registerScreenReceiver()
         MonitorRuntime.update(
             MonitorRuntime.State(
@@ -520,13 +522,12 @@ class ShortVideoAccessibilityService : AccessibilityService() {
                 updatedAtElapsed = SystemClock.elapsedRealtime()
             )
         )
-        if (wasConnected) {
-            ReminderNotifier.showServiceStopped(this)
+        if (wasConnected && SystemStatus.accessibilityEnabled(this)) {
+            Guardian.schedule(this, 1_500L)
         }
     }
 
     override fun onDestroy() {
-        val wasConnected = connected
         MonitorLog.add("无障碍服务已销毁")
         connected = false
         stopTicker()
@@ -542,8 +543,8 @@ class ShortVideoAccessibilityService : AccessibilityService() {
                 updatedAtElapsed = SystemClock.elapsedRealtime()
             )
         )
-        if (wasConnected) {
-            ReminderNotifier.showServiceStopped(this)
+        if (SystemStatus.accessibilityEnabled(this)) {
+            Guardian.schedule(this, 1_500L)
         }
         super.onDestroy()
     }

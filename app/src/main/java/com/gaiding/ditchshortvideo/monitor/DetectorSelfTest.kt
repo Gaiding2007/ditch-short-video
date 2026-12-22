@@ -283,6 +283,49 @@ object DetectorSelfTest {
             xhsNotesEnabled = true
         ),
         Case(
+            "小红书选中的消息页即使露出视频进度也不应计时",
+            page(
+                "com.xingin.xhs",
+                "com.xingin.xhs.IndexActivityV2",
+                node("android.widget.TextView", text = "消息", selected = true),
+                node("android.view.SurfaceView"),
+                node("android.widget.SeekBar"),
+                node("android.widget.TextView", text = "00:12"),
+                node("android.widget.TextView", desc = "点赞"),
+                node("android.widget.TextView", desc = "收藏")
+            ),
+            false,
+            xhsNotesEnabled = true
+        ),
+        Case(
+            "小红书消息底栏未选中时视频流仍应计时",
+            page(
+                "com.xingin.xhs",
+                "com.xingin.xhs.IndexActivityV2",
+                node("android.widget.TextView", text = "首页", selected = true),
+                node("android.widget.TextView", text = "消息"),
+                node("android.view.SurfaceView"),
+                node("android.widget.SeekBar"),
+                node("android.widget.TextView", text = "00:12"),
+                node("android.widget.TextView", desc = "点赞"),
+                node("android.widget.TextView", desc = "收藏"),
+                node("android.widget.TextView", desc = "评论"),
+                node("android.widget.TextView", desc = "分享")
+            ),
+            true
+        ),
+        Case(
+            "小红书消息强特征即使伴随视频证据也不应计时",
+            page(
+                "com.xingin.xhs",
+                "com.xingin.xhs.IndexActivityV2",
+                node("android.widget.TextView", text = "赞和收藏"),
+                node("android.view.SurfaceView"),
+                node("android.widget.SeekBar")
+            ),
+            false
+        ),
+        Case(
             "只开小红书图文时视频笔记不应计时",
             page(
                 "com.xingin.xhs",
@@ -445,13 +488,15 @@ object DetectorSelfTest {
         desc: String = "",
         id: String = "",
         focused: Boolean = false,
-        editable: Boolean = false
+        editable: Boolean = false,
+        selected: Boolean = false
     ) = UiNode(
         className = className,
         text = text,
         contentDescription = desc,
         viewId = id,
         focused = focused,
-        editable = editable
+        editable = editable,
+        selected = selected
     )
 }

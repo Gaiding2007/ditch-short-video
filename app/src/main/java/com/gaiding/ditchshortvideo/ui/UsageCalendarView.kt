@@ -29,7 +29,7 @@ class UsageCalendarView(context: Context) : LinearLayout(context) {
     fun submit(
         month: YearMonth,
         daySeconds: Map<LocalDate, Long>,
-        limitMinutes: Int
+        maxSeconds: Long
     ) {
         while (childCount > 1) removeViewAt(childCount - 1)
         cells.clear()
@@ -63,24 +63,17 @@ class UsageCalendarView(context: Context) : LinearLayout(context) {
                     val seconds = daySeconds[date] ?: 0L
                     cell.text = "${day}\n${durationText(seconds)}"
                     cell.contentDescription = "${date.monthValue}月${day}日，${contentDuration(seconds)}"
-                    val ratio = if (limitMinutes <= 0) 0f else seconds / (limitMinutes * 60f)
-                    val colorRes = when {
-                        seconds <= 0L -> R.color.heat_0
-                        ratio < 0.25f -> R.color.heat_1
-                        ratio < 0.55f -> R.color.heat_2
-                        ratio < 0.85f -> R.color.heat_3
-                        else -> R.color.heat_4
-                    }
+                    val ratio = HeatScale.ratio(seconds, maxSeconds)
                     val bg = GradientDrawable().apply {
                         cornerRadius = dp(8f).toFloat()
-                        setColor(Ui.colorOf(context, colorRes))
+                        setColor(HeatScale.color(context, seconds, maxSeconds))
                         if (date == LocalDate.now()) {
                             setStroke(dp(1.4f).toInt(), Ui.colorOf(context, R.color.accent_deep))
                         }
                     }
                     cell.background = bg
                     cell.setTextColor(
-                        if (ratio >= 0.85f) 0xFFFFFFFF.toInt()
+                        if (ratio >= 0.75f) 0xFFFFFFFF.toInt()
                         else Ui.colorOf(context, R.color.ink)
                     )
                     day++

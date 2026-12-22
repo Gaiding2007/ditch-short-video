@@ -30,7 +30,8 @@ object SnapshotBuilder {
                     clickable = node.isClickable,
                     focused = node.isFocused,
                     editable = node.isEditable,
-                    depth = depth
+                    depth = depth,
+                    selected = node.isSelected
                 )
             )
 

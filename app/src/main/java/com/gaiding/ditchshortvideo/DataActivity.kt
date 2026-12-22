@@ -595,7 +595,8 @@ class DataActivity : Activity() {
     private fun refreshCalendar() {
         calendarMonthLabel.text = "${calendarMonth.year}年${calendarMonth.monthValue}月"
         val map = usage.recentMap(400)
-        calendar.submit(calendarMonth, map, prefs.dailyLimitMinutes)
+        val maxSeconds = map.values.maxOrNull() ?: 0L
+        calendar.submit(calendarMonth, map, maxSeconds)
     }
 
     private fun refreshHeatmap() {
@@ -603,7 +604,8 @@ class DataActivity : Activity() {
         val map = usage.recentMap(400).filterKeys { it.year == year }
         val total = map.values.sum()
         val activeDays = map.values.count { it > 0L }
-        heatmap.submit(map, prefs.dailyLimitMinutes)
+        val maxSeconds = usage.recentMap(400).values.maxOrNull() ?: 0L
+        heatmap.submit(map, maxSeconds)
         heatSummary.text = if (total == 0L) {
             "今年还没有记录，从今天开始。"
         } else {

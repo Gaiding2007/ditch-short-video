@@ -10,7 +10,6 @@ import android.view.View
 import com.gaiding.ditchshortvideo.R
 import com.gaiding.ditchshortvideo.data.DayUtils
 import java.time.LocalDate
-import kotlin.math.max
 
 /**
  * A GitHub-contribution-style year heatmap. Cells are laid out in week columns
@@ -22,7 +21,7 @@ class HeatmapView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
     private var data: Map<LocalDate, Long> = emptyMap()
-    private var limitSeconds = 30L * 60L
+    private var maxSeconds = 0L
 
     private val density = resources.displayMetrics.density
     private val scaled = resources.displayMetrics.scaledDensity
@@ -45,9 +44,9 @@ class HeatmapView @JvmOverloads constructor(
     }
     private val cellRect = RectF()
 
-    fun submit(daySeconds: Map<LocalDate, Long>, limitMinutes: Int) {
+    fun submit(daySeconds: Map<LocalDate, Long>, maxSeconds: Long) {
         data = daySeconds
-        limitSeconds = max(60L, limitMinutes.toLong() * 60L)
+        this.maxSeconds = maxSeconds.coerceAtLeast(0L)
         contentDescription = "今年每日刷短视频时长热力图，颜色越深代表时间越长"
         requestLayout()
         invalidate()
@@ -93,7 +92,7 @@ class HeatmapView @JvmOverloads constructor(
                     fillPaint.color = context.getColor(R.color.heat_0)
                     fillPaint.alpha = 70
                 } else {
-                    fillPaint.color = colorFor(data[date] ?: 0L)
+                    fillPaint.color = HeatScale.color(context, data[date] ?: 0L, maxSeconds)
                     fillPaint.alpha = 255
                 }
                 val radius = 3f * density
@@ -139,17 +138,6 @@ class HeatmapView @JvmOverloads constructor(
             }
             date = date.plusDays(1)
             if (date.minusDays(1).dayOfWeek.value == 7) column++
-        }
-    }
-
-    private fun colorFor(seconds: Long): Int {
-        if (seconds <= 0L) return context.getColor(R.color.heat_0)
-        val ratio = seconds.toFloat() / limitSeconds.toFloat()
-        return when {
-            ratio < 0.25f -> context.getColor(R.color.heat_1)
-            ratio < 0.5f -> context.getColor(R.color.heat_2)
-            ratio < 1f -> context.getColor(R.color.heat_3)
-            else -> context.getColor(R.color.heat_4)
         }
     }
 

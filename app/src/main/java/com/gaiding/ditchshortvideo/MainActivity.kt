@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -28,6 +29,7 @@ import com.gaiding.ditchshortvideo.data.Prefs
 import com.gaiding.ditchshortvideo.data.UsageStore
 import com.gaiding.ditchshortvideo.monitor.Guardian
 import com.gaiding.ditchshortvideo.monitor.MonitorRuntime
+import com.gaiding.ditchshortvideo.monitor.RecoveryManager
 import com.gaiding.ditchshortvideo.system.SystemStatus
 import com.gaiding.ditchshortvideo.ui.ProgressRingView
 import com.gaiding.ditchshortvideo.ui.Ui
@@ -50,9 +52,11 @@ class MainActivity : Activity() {
     private lateinit var appsContainer: LinearLayout
 
     private var preparationSignature = ""
+    private var recoveryCheckAt = 0L
 
     private val ticker = object : Runnable {
         override fun run() {
+            maybeAutoRecover()
             refresh()
             handler.postDelayed(this, 1_000L)
         }
@@ -71,6 +75,7 @@ class MainActivity : Activity() {
         PlanEngine.applyToday(prefs, usage)
         Guardian.ensureChannels(this)
         Guardian.schedule(this)
+        recoveryCheckAt = SystemClock.elapsedRealtime() + 2_200L
         refresh(forcePreparation = true)
         handler.removeCallbacks(ticker)
         handler.post(ticker)
@@ -451,6 +456,20 @@ class MainActivity : Activity() {
         statusRow.contentDescription = "${statusTitle.text}，${state.reason}"
     }
 
+    /**
+     * Opening the app gives the system a chance to bind an already-enabled
+     * accessibility service. If that did not happen, mirror the user's proven
+     * fix: drop this task and let a short alarm relaunch it in a fresh process.
+     */
+    private fun maybeAutoRecover() {
+        val at = recoveryCheckAt
+        if (at == 0L || SystemClock.elapsedRealtime() < at) return
+        recoveryCheckAt = 0L
+        if (SystemStatus.accessibilityEnabled(this) && !MonitorRuntime.state.connected) {
+            RecoveryManager.tryRecover(this, "app_resume")
+        }
+    }
+
     private fun refreshPreparation(force: Boolean) {
         val accessibility = SystemStatus.accessibilityEnabled(this)
         val serviceConnected = MonitorRuntime.state.connected
@@ -465,13 +484,21 @@ class MainActivity : Activity() {
             index = 1,
             title = if (accessibility && !serviceConnected) "页面识别未连接" else "开启页面识别",
             description = if (accessibility && !serviceConnected) {
-                "系统里显示已开启，但服务没有连上。点这里重新打开。"
+                "系统里显示已开启，但服务没有连上。正在自动重启重连；也可以点这里立即重试。"
             } else {
                 "无障碍权限。只在本机读取页面结构，用来判断是不是短视频。"
             },
             done = accessibility && serviceConnected,
-            actionLabel = if (accessibility && !serviceConnected) "重新连接" else "去开启",
-            action = { SystemStatus.openAccessibilitySettings(this) }
+            actionLabel = if (accessibility && !serviceConnected) "立即重试" else "去开启",
+            action = {
+                if (accessibility && !serviceConnected) {
+                    if (!RecoveryManager.tryRecover(this, "manual", force = true)) {
+                        SystemStatus.openAccessibilitySettings(this)
+                    }
+                } else {
+                    SystemStatus.openAccessibilitySettings(this)
+                }
+            }
         )
         addPreparationStep(
             index = 2,

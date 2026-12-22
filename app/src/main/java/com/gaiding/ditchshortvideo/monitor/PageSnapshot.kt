@@ -12,7 +12,8 @@ data class UiNode(
     val clickable: Boolean = false,
     val focused: Boolean = false,
     val editable: Boolean = false,
-    val depth: Int = 0
+    val depth: Int = 0,
+    val selected: Boolean = false
 )
 
 data class PageSnapshot(

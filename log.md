@@ -2,8 +2,8 @@
 
 > 仓库：<https://github.com/Gaiding2007/ditch-short-video>
 > 包名：`com.gaiding.ditchshortvideo`
-> 当前版本：`0.2.5`（versionCode `25`）
-> 当前阶段：0.2.5 曲线与月历版；曲线可选周/月/年/自定义并同步分享图，每日明细分改为月历，新增小红书图文帖计时，控制计划改为按最近 7 天拟合。
+> 当前版本：`0.3.0`（versionCode `30`）
+> 当前阶段：0.3.0 自动恢复与相对热度版；断连后自动尝试重启并重新打开 App，小红书消息页彻底不计时，热力图/月历按“相对最长一天”的比例连续着色。
 
 ---
 
@@ -28,15 +28,16 @@
 6. **超时提醒**：到额度当天只提醒一次，不强制锁机、不关 App、不拦截。提醒标题与正文可自定义，支持 `{used}` 和 `{limit}` 占位符。
 7. **计时中的常驻倒计时**：识别到短视频页面并开始计时时，发一条低优先级、ongoing 的倒计时通知；下拉通知栏时不立即消失，暂停后保留 3 秒再收起。
 8. **小米超级岛**：优先走 Android 16 的 Promoted Ongoing（`POST_PROMOTED_NOTIFICATIONS` + `requestPromotedOngoing`），系统支持时上岛，不支持时自然回退普通通知。0.2.2 起不再在设置/诊断里暴露测试开关，通知由系统自动处理。
-9. **类 GitHub 小绿点**：数据页展示全年 7 行 × 周的热力图，按当天刷视频时长/额度分 5 档颜色，今天有描边，未来日期淡灰。
-10. **无障碍断开提醒**：页面识别服务被系统中断或销毁时，发一条可点击的通知，点按直接跳到系统无障碍设置；重新连接后自动取消。
-11. **版本与仓库**：当前版本 `0.2.5`，每次改动写本日志，每个版本通过 git 提交并推送 GitHub；APK 同时上传 GitHub Release。
+9. **类 GitHub 小绿点**：数据页展示全年 7 行 × 周的热力图，保留绿色但按“当天时长 ÷ 保留数据内最长一天”的比例连续着色（0 不填色），今天有描边，未来日期淡灰；月历用同一比例着色。
+10. **无障碍断开提醒**：0.3.0 起，连接断开后先自动尝试恢复；只有自动尝试耗尽或服务仍无法连接时，才发一条可点击、可被系统消息清理的一次性通知（非 ongoing）；重连后自动取消。
+11. **版本与仓库**：当前版本 `0.3.0`，每次改动写本日志，每个版本通过 git 提交并推送 GitHub；APK 同时上传 GitHub Release。
 12. **独立数据页**：数据从首页拆出，包含最近 7 天摘要、每日曲线、每日明细和年度热力图；首页右上角提供“数据”入口，不必向下滚动。
 13. **每日曲线与控制计划**：曲线可选周/月/年/自定义范围，默认月；点上有分钟标签，触摸点弹出日期、实际时长和计划额度。用户选择一个希望控制到的目标时长（15–120 分钟），积累至少 3 天记录后，用最近 7 天中**有记录的日子**做拟合，生成 14 天从当前水平滑向目标、带轻微噪声的计划曲线，并自动把每天额度设为计划值；每天首次启动会重新拟合。目标档位可直接点选；启用后可按新目标更新或关闭，关闭时恢复开启计划前的额度。
 14. **APK 命名**：构建后自动复制一份带版本号的 APK，例如 `ditch-short-video-0.2.5.apk` / `ditch-short-video-0.2.5-debug.apk`；GitHub Release 也使用该名字。
 15. **分享图与本地备份**：数据页把当前选择范围的曲线渲染成 PNG 并调用系统分享面板（分享图与页面选择同步）；设置页可把设置、监控 App、计划状态和每日记录导出为 JSON，或从 JSON 导入恢复（导入覆盖当前数据）。文件由系统文件选择器选择，不上传。
 16. **分享预览**：0.2.3 起点“分享图”先生成图片并弹出预览，确认后才调用系统分享面板；取消时释放位图。
-17. **后台守护（尽力而为）**：0.2.4 起不再使用前台服务/常驻通知，只保留 15 分钟 AlarmManager watchdog、断开提醒和 ColorOS 保活引导。Android 不允许普通 App 自行重新启用无障碍，被强行停止后仍需用户点一次，不能承诺 100% 不被杀；没有 FGS 后，后台存活能力会比 0.2.3 弱。
+17. **后台守护（尽力而为）**：不使用前台服务/常驻通知；5 分钟 AlarmManager watchdog，加 20 秒冷却、15 分钟窗口最多 2 次的自动恢复。Android 不允许普通 App 自行重新启用无障碍；被强行停止后仍需用户打开一次 App，不能承诺 100% 不被杀。
+18. **断连自动恢复**：无障碍在系统设置中仍开启、但服务未连接时，先 `finishAndRemoveTask` 清理任务并结束旧进程，再用 AlarmManager 广播触发 `RecoveryLaunchReceiver` 重新打开 MainActivity；恢复成功后清空尝试记录，失败达上限只发一次提醒，用户可在首页准备卡手动立即重试。OPPO/ColorOS 真实设备表现仍需验证。
 
 ### 0.3 第一版明确不做
 
@@ -67,8 +68,8 @@
 - 调试签名：`keystore/debug.keystore`，alias `androiddebugkey`，store/key 密码均为 `android`。这是公开的调试证书，只用于本地调试，不对外分发。
 - 仓库带 Gradle Wrapper（Gradle `8.14`，bin 分发）；`gradle.properties` 关闭 vfs watch、Kotlin 采用 in-process 编译。当前沙箱的离线缓存缺少 AGP 的 aapt2，因此本机构建时额外传 `-Pandroid.aapt2FromMavenOverride=D:\applications\SDK\build-tools\36.1.0\aapt2.exe`；普通联网环境无需该参数。
 - `settings.gradle.kts` 用 `resolutionStrategy` 将插件坐标指向本地缓存中的 AGP/Kotlin 构件。
-- 本地没有 JUnit 缓存且外网 Maven 不可达，因此不写 `src/test` 单测；页面规则自检放在 App 内“诊断”页运行，共 31 个纯逻辑用例。
-- APK 输出：debug 为 `app/build/outputs/apk/debug/app-debug.apk`，release 为 `app/build/outputs/apk/release/app-release.apk`；构建结束会自动复制带版本号的 `ditch-short-video-0.2.5.apk` / `ditch-short-video-0.2.5-debug.apk`。0.1.0 起对外分发使用 release APK。
+- 本地没有 JUnit 缓存且外网 Maven 不可达，因此不写 `src/test` 单测；页面规则自检放在 App 内“诊断”页运行，共 34 个纯逻辑用例。
+- APK 输出：debug 为 `app/build/outputs/apk/debug/app-debug.apk`，release 为 `app/build/outputs/apk/release/app-release.apk`；构建结束会自动复制带版本号的 `ditch-short-video-0.3.0.apk` / `ditch-short-video-0.3.0-debug.apk`。0.1.0 起对外分发使用 release APK。
 
 ### 0.5 代码地图
 
@@ -78,7 +79,7 @@ app/src/main/java/com/gaiding/ditchshortvideo/
 ├── MainActivity.kt                 首页：进度环、准备步骤、App 开关；右上角数据/设置入口
 ├── SettingsActivity.kt             提醒文案、权限、计时规则、备份/导入、清空数据、关于
 ├── DataActivity.kt                 独立数据页：周/月/年/自定义曲线、控制计划、月历、热力图、分享图
-├── DiagnosticsActivity.kt          运行状态、最近事件、31 项页面规则自检、系统通知信息
+├── DiagnosticsActivity.kt          运行状态、最近事件、34 项页面规则自检、系统通知信息
 ├── data/
 │   ├── MonitoredApps.kt            5 个 App 元数据
 │   ├── DayUtils.kt                 日期/时长/文案格式化
@@ -93,10 +94,12 @@ app/src/main/java/com/gaiding/ditchshortvideo/
 │   ├── PageSnapshot.kt             节点/页面/识别结果模型
 │   ├── MonitorRuntime.kt           运行时状态供 UI 读取
 │   ├── MonitorLog.kt               最近页面/计时事件，诊断页复制
-│   ├── Guardian.kt                 断开提醒渠道、15 分钟 watchdog
-│   ├── GuardReceiver.kt            watchdog 检查与断线提醒
+│   ├── Guardian.kt                 断开提醒渠道、5 分钟 watchdog、一次性提醒状态
+│   ├── GuardReceiver.kt            watchdog 检查、自动恢复与断线提醒
+│   ├── RecoveryManager.kt          断连自动恢复（重启进程 + 定时重开 App）
+│   ├── RecoveryLaunchReceiver.kt    AlarmManager 广播后重新打开 App
 │   ├── BootReceiver.kt             开机重建 watchdog
-│   └── DetectorSelfTest.kt         31 个纯逻辑用例（含小红书消息页/图文帖）
+│   └── DetectorSelfTest.kt         34 个纯逻辑用例（含小红书消息页/图文帖）
 ├── notify/
 │   ├── ReminderNotifier.kt         通知渠道、超时提醒、上岛 extras
 │   ├── ReminderActionReceiver.kt   通知“关闭提醒”动作
@@ -111,6 +114,46 @@ app/src/main/java/com/gaiding/ditchshortvideo/
 ---
 
 ## 1. 版本记录
+
+### 0.3.0 — 2026-12-22
+
+自动恢复与相对热度版。用户（m07711）要求：版本号 0.3.0；无障碍显示开着但连接断开时，自动完成“划掉后台再打开”的恢复；无法连接提示可被消息清理、不要常驻；小红书消息页（主页-市集-消息-我的中的消息）不计时；热度颜色保持绿色，但按与最长一天时长的百分比确定深浅。
+
+**功能与修复**
+
+- **断连自动恢复**：新增 `monitor/RecoveryManager.kt` 和 `RecoveryLaunchReceiver.kt`。首页 `onResume` 后、watchdog 每次检查发现“设置开启但服务未连接”时自动尝试恢复：先结束任务和旧进程，AlarmManager 700ms 后发广播给 `RecoveryLaunchReceiver`，由它 `startActivity` 重开 MainActivity。上限：20 秒冷却，15 分钟窗口最多 2 次；成功重连清空尝试记录，耗尽后停止自动尝试并提醒，用户可在首页准备卡点“立即重试”。
+- **不再显示常驻“计时已停止”**：无障碍服务 `onInterrupt/onDestroy` 不再发常驻通知；仅当系统设置仍开启时安排 1.5 秒后 guardian 检查，由恢复器接手。无法自动恢复时的一次性提醒 id 2101、channel `guard_alert_v1`、`setTimeoutAfter(30 分钟)`，可被系统通知清理。
+- **watchdog 提速**：`Guardian` 每 5 分钟检查（原 15 分钟），接收者先调用自动恢复，自动恢复耗尽才调用断线提醒；`GuardReceiver` 和 `BootReceiver` 保持无导出 receiver。
+- **小红书消息页识别**：`UiNode` 新增 `selected`，`SnapshotBuilder` 传入 `isSelected`；检测器新增选中“消息”标签、强消息文案（消息列表/赞和收藏/评论和@/发现群聊/聊天记录/私信列表/陌生人消息/系统通知/服务通知/回复我的/提到我的/新增关注等）无条件否决，优先于视频进度和画面证据。自检新增 3 例，共 34 例。
+- **相对绿色热度**：新增 `ui/HeatScale.kt`。热力图和月历不再按当天时长/额度分档，而是以保留数据内最长一天为 100%，在 `heat_1` 到 `heat_4` 之间按比例做连续绿色渐变；0 分钟保持 `heat_0`。今天仍有 accent 描边。
+- **版本**：`versionCode 30` / `versionName 0.3.0`；APK 自动命名 `ditch-short-video-0.3.0.apk` / `ditch-short-video-0.3.0-debug.apk`。
+
+**验证**
+
+- `:app:assembleDebug` 成功；`:app:assembleRelease` 成功（45 tasks），release APK `app/build/outputs/apk/release/ditch-short-video-0.3.0.apk`，774,956 字节；安装后版本 v0.3.0，页面规则自检 **34/34** 通过。
+- 自动恢复（debug 专用 `RecoveryDebugReceiver` 触发，release 已删除该调试 receiver）：旧 PID `5011` -> 新 PID `5123`，顶部恢复为 `MainActivity`，无障碍服务重新绑定；随后再次触发 `5123` -> `5199` 也成功；成功后 `recovery_state.xml` 清空，见 `docs/screenshots/recovery.png`。
+- 尝试用直接 Activity PendingIntent 时 Android 16 记录 `Background activity launch blocked!`、`BAL_BLOCK`，App 没有回到前台；已放弃该路径，改用广播 receiver 后验证成功。
+- 种子数据 12/18=20 分钟、12/19=40 分钟、12/20=60 分钟、12/21=80 分钟、12/22=10 分钟；月历和热力图按相对 80 分钟的比例呈现不同深浅；34 例包含小红书消息页带视频进度仍否决等 3 个新用例。
+- `log.md`/`README.md`、截图与版本号在本次发布中同步。
+
+**已知限制**
+
+- 自动恢复目前只在 API 36 模拟器上用 debug receiver 验证；OPPO/ColorOS 真机是否允许 receiver 在后台重新打开 Activity、系统是否会自动重绑无障碍服务，仍需真机确认。
+- 用户主动“强行停止”应用时，Android 会清除该 App 的闹钟和后台任务；用户再次打开 App 后恢复器和 watchdog 才会重新安排，不能绕过系统安全模型。
+- 小红书消息页/图文帖真实结构仍未逐页验证；34 项自检只覆盖结构特征。
+- 热度图以保留的 400 天历史里最长一天为基准；如果历史里只有某一天很长，其他天会显得较淡，这是“相对最长一天”的预期行为。
+- 月历 360dp 窄屏/大字体下仍可能换行；B 站真实评论页仍未逐页验证（沿用 0.2.2 起的旧限制）。
+
+**本版不做 / 下一步**
+
+- 不重新加入前台服务或常驻通知，不申请悬浮窗/设备管理等额外高风险权限。
+- 建议在一台 OPPO/ColorOS 和一加真机上复测：断开后自动回到前台、watchdog 5 分钟节奏、系统通知清理行为和电池优化白名单。
+- 后续可考虑在诊断页增加“自动恢复尝试记录”的复制文本，方便真机反馈。
+
+**发布**
+
+- GitHub Release：待上传（本次构建完成后创建 `v0.3.0`）。
+- APK：`ditch-short-video-0.3.0.apk`，774,956 字节。
 
 ### 0.2.5 — 2026-12-09
 
@@ -134,7 +177,7 @@ app/src/main/java/com/gaiding/ditchshortvideo/
 - 计划实测：预置额度 45 分钟、9 天记录，启用 30 分钟目标后 baseline 55、当天额度 52、`plan_restore_limit_minutes=45`；关闭计划后 `daily_limit_minutes` 恢复 45，计划字段清空。
 - 页面规则自检 31/31 通过；首页第六行“小红书帖子”开关正常显示。
 - `:app:assembleRelease` 成功（30s，45 tasks），release APK 771,356 字节；release 安装后 31/31 通过，版本 v0.2.5。APK 路径 `app/build/outputs/apk/release/ditch-short-video-0.2.5.apk`。
-- release 构建与发布：APK 已构建，GitHub Release 待发布。
+- release 构建与发布：APK 已构建并发布到 GitHub Release `v0.2.5`。
 
 **已知限制**
 
